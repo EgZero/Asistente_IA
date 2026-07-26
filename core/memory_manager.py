@@ -7,6 +7,9 @@ from typing import Optional
 
 logger = log.getLogger(__name__)
 
+ROLES_VALIDOS = frozenset({"user", "assistant"})
+MAX_LARGO_TEXTO = 10_000
+
 class MemoryManager:
     """
         Gestiona toda la persistencia del sistema
@@ -136,6 +139,8 @@ def actualizarDominio(self , id_tema: int, nuevo_dominio:int) -> None:
             id_tema (int): _description_
             nuevo_dominio (int): _description_
     """
+    if not 0 <= nuevo_dominio <= 10:
+        raise ValueError(f"nivel_dominio fuera de rango (0-10): {nuevo_dominio}")
     self.conn.execute(
     """
         UPDATE temas
@@ -259,6 +264,10 @@ def guardarMensaje(self,id_sesion:int, rol:str , contenido: str) -> None:
         rol (str): _description_
         contenido (str): _description_
     """
+    if rol not in ROLES_VALIDOS:
+        raise ValueError(f"rol invalido: {rol!r}")
+    if not contenido or len(contenido) > MAX_LARGO_TEXTO:
+        raise ValueError("contenido vacio o demasiado largo")
     self.conn.execute(
         """
             INSERT INTO mensajes (id_sesion, rol, contenido)

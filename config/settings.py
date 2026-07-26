@@ -14,7 +14,14 @@ load_dotenv()
 BASE_DIR = Path(__file__).parent.parent 
 
 #Rutas - Siempre uso pathlib
-DB_PATH = BASE_DIR /os.getenv("DB_PATH", "data/Asistente.db")
+def _ruta_dentro_del_proyecto(valor: str) -> Path:
+    """Resuelve una ruta relativa a BASE_DIR y rechaza rutas que se escapen del proyecto"""
+    ruta = (BASE_DIR / valor).resolve()
+    if not ruta.is_relative_to(BASE_DIR.resolve()):
+        raise ValueError(f"Ruta fuera del proyecto no permitida: {valor}")
+    return ruta
+
+DB_PATH = _ruta_dentro_del_proyecto(os.getenv("DB_PATH", "data/Asistente.db"))
 LOG_PATH = BASE_DIR / "data" / "Asistente.log"
 
 #LLM
