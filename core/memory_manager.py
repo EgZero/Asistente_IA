@@ -31,15 +31,17 @@ def crearEstudiante(self, nombre:str , estilo:str = "paso_a_paso") -> int:
     Returns:
         int: _description_
     """
-    cursor = self.conn.execute(
-        #self.conn.execute() Ejecuta el codigo SQL y retorna el cursor
-        """
-            INSERT INTO estudiantes (nombre , estilo_aprendizaje)
-            VALUES (?,?)
-        """,
-        (nombre, estilo)
-    )
-    self.conn.commit()
+    with self.conn:
+        #'with self.conn' hace commit al salir y rollback si la escritura falla,
+        #asi un fallo no queda como transaccion abierta que otro commit publique
+        cursor = self.conn.execute(
+            #self.conn.execute() Ejecuta el codigo SQL y retorna el cursor
+            """
+                INSERT INTO estudiantes (nombre , estilo_aprendizaje)
+                VALUES (?,?)
+            """,
+            (nombre, estilo)
+        )
     return cursor.lastrowid #contiene el id de la ultima linea agregada, en este caso id de students
 
 def obtenerEstudiante(self, id_estudiante : int) -> Optional[sqlite3.Row]:
@@ -104,14 +106,14 @@ def obtener_o_crear_tema(self, id_estudiante: int, nombre: str, categoria: str =
     if fila:
         return fila["id_estudiante"]
     
-    cursor = self.conn.execute(
-    """
-        INSERT INTO temas (id_estudiante,nombre,categoria)
-        VALUES (? , ? , ?) 
-    """,
-    (id_estudiante,nombre, categoria)
-    )
-    self.conn.commit()
+    with self.conn:
+        cursor = self.conn.execute(
+        """
+            INSERT INTO temas (id_estudiante,nombre,categoria)
+            VALUES (? , ? , ?) 
+        """,
+        (id_estudiante,nombre, categoria)
+        )
     return cursor.lastrowid
 
 def obtener_tema(self, id_tema: int) -> Optional[sqlite3.Row]:
@@ -136,15 +138,15 @@ def actualizarDominio(self , id_tema: int, nuevo_dominio:int) -> None:
             id_tema (int): _description_
             nuevo_dominio (int): _description_
     """
-    self.conn.execute(
-    """
-        UPDATE temas
-        SET nivel_dominio = ? , veces_revisado = veces_revisado + 1, ultima_revision = CURRENT_TIMESTAMP
-        WHERE id_tema = ?
-    """,
-    (nuevo_dominio, id_tema)        
-    )
-    self.conn.commit()
+    with self.conn:
+        self.conn.execute(
+        """
+            UPDATE temas
+            SET nivel_dominio = ? , veces_revisado = veces_revisado + 1, ultima_revision = CURRENT_TIMESTAMP
+            WHERE id_tema = ?
+        """,
+        (nuevo_dominio, id_tema)        
+        )
 
 #----SESIONES -----
 def crearSesion(self, id_estudiante: int, id_tema:int, modo:str= "tutor") -> int:
@@ -160,14 +162,14 @@ def crearSesion(self, id_estudiante: int, id_tema:int, modo:str= "tutor") -> int
         Returns:
             int: _description_
     """
-    cursor = self.conn.execute(
-        """
-            INSERT INTO sesiones (id_estudiante, id_tema, modo)
-            VALUES (? , ? , ?)
-        """,
-        (id_estudiante, id_tema,modo)
-    )
-    cursor.self.commit()
+    with self.conn:
+        cursor = self.conn.execute(
+            """
+                INSERT INTO sesiones (id_estudiante, id_tema, modo)
+                VALUES (? , ? , ?)
+            """,
+            (id_estudiante, id_tema,modo)
+        )
     return cursor.lastrowid
 
 def crearCheckpoint(self, id_sesion:int) -> None:
@@ -177,15 +179,15 @@ def crearCheckpoint(self, id_sesion:int) -> None:
         Args:
             sesion_id (int): _description_
     """
-    self.conn.execute(
-    """
-        UPDATE sesiones
-        SET ultimo_guardado = CURRENT_TIMESTAMP, veces_guardado = veces_guardado + 1
-        WHERE id_sesion = ?
-    """,
-    (id_sesion,)        
-    )
-    self.conn.commit()
+    with self.conn:
+        self.conn.execute(
+        """
+            UPDATE sesiones
+            SET ultimo_guardado = CURRENT_TIMESTAMP, veces_guardado = veces_guardado + 1
+            WHERE id_sesion = ?
+        """,
+        (id_sesion,)        
+        )
     logger.info(f"Checkpoint guardado - sesion {id_sesion}")
     
 def cerrarSesion(self, id_sesion: int, resumen:str) -> None:
@@ -193,15 +195,15 @@ def cerrarSesion(self, id_sesion: int, resumen:str) -> None:
         Cierra la sesion correctamente: guarda el resumen y registra la hora de cierre
         terminado_en deja de ser null y se convierte en CURRENT_TIMESTAMP, por lo que ya no es huerfana 
     """
-    self.conn.execute(
-        """
-            UPDATE sesiones
-            SET terminado_en = CURRENT_TIMESTAMP, resumen = ?
-            WHERE id_sesion = ?
-        """,
-        (resumen, id_sesion)
-    )
-    self.conn.commit()
+    with self.conn:
+        self.conn.execute(
+            """
+                UPDATE sesiones
+                SET terminado_en = CURRENT_TIMESTAMP, resumen = ?
+                WHERE id_sesion = ?
+            """,
+            (resumen, id_sesion)
+        )
     
 def recuperar_sesiones_huerfanas(self , id_estudiante: int) -> list:
     """
@@ -215,7 +217,7 @@ def recuperar_sesiones_huerfanas(self , id_estudiante: int) -> list:
     cursor = self.conn.execute(
         """
             SELECT * FROM sesiones
-            WHERE id_estudiante = ? AND terminado_en = NULL AND empezado_en < datetime('now' , '-5 minutes')
+            WHERE id_estudiante = ? AND terminado_en IS NULL AND empezado_en < datetime('now' , '-5 minutes')
             ORDER BY empezado_en DESC
         """,# datetime es una funcion de SQLite, datetime('now' , '-5 minutes') => Hace 5 minutos exactos xd
         (id_estudiante,)
@@ -259,14 +261,14 @@ def guardarMensaje(self,id_sesion:int, rol:str , contenido: str) -> None:
         rol (str): _description_
         contenido (str): _description_
     """
-    self.conn.execute(
-        """
-            INSERT INTO mensajes (id_sesion, rol, contenido)
-            VALUES (? , ? , ?)
-        """,
-        (id_sesion, rol, contenido)
-    )
-    self.conn.commit()
+    with self.conn:
+        self.conn.execute(
+            """
+                INSERT INTO mensajes (id_sesion, rol, contenido)
+                VALUES (? , ? , ?)
+            """,
+            (id_sesion, rol, contenido)
+        )
 
 def obtener_mensajes_recientes(self, id_sesion: int, limite: int = 20) -> list:
     """
@@ -306,24 +308,24 @@ def registrarError(self, id_estudiante:int, id_tema:int, descripcion:str) -> Non
         """
     )
     existente = cursor.fetchone()
-    if existente:
-        self.conn.execute(
-        """
-            UPDATE errores
-            SET frecuencia = frecuencia + 1, ultima_revision = CURRENT_TIMESTAMP 
-            WHERE id_error = ? 
-        """,
-        (existente["id_error"])
-        )
-    else: 
-        self.conn.execute(
-        """
-            INSERT INTO errores (id_estudiante, id_tema , descripcion)
-            VALUES (? , ? , ?)
-        """,
-        (id_estudiante,id_tema, descripcion)
-        )
-    self.conn.commit()
+    with self.conn:
+        if existente:
+            self.conn.execute(
+            """
+                UPDATE errores
+                SET frecuencia = frecuencia + 1, ultima_revision = CURRENT_TIMESTAMP 
+                WHERE id_error = ? 
+            """,
+            (existente["id_error"],)
+            )
+        else: 
+            self.conn.execute(
+            """
+                INSERT INTO errores (id_estudiante, id_tema , descripcion)
+                VALUES (? , ? , ?)
+            """,
+            (id_estudiante,id_tema, descripcion)
+            )
         
 def obtener_errores_frecuentes(self, id_estudiante: int , id_tema : int , limite:int = 5) -> list:
     """
@@ -358,32 +360,33 @@ def guardar_pablabras_clave(self, id_sesion:int, id_tema:int, palabras_clave:lis
         id_tema (int): _description_
         palabras_clave (list[str]): _description_
     """
-    for palabra in palabras_clave:
-        cursor = self.conn.execute(
-            """
-                SELECT id_palabra_clave FROM palabras_clave_de_sesion
-                WHERE id_sesion = ? AND palabra_clave = ?
-            """,
-            (id_sesion, palabra)
-        )
-        existente = cursor.fetchone()
-        
-        if existente:
-            self.conn.execute(
+    with self.conn:
+        #todas las palabras se guardan o ninguna: si una falla se descarta el lote
+        for palabra in palabras_clave:
+            cursor = self.conn.execute(
                 """
-                    UPDATE palabras_clave_de_sesion
-                    SET frecuencia = frecuencia +1 
-                    WHERE id_palabra = ?
+                    SELECT id_palabra_clave FROM palabras_clave_de_sesion
+                    WHERE id_sesion = ? AND palabra_clave = ?
                 """,
-                (existente["id_palabra"],)
+                (id_sesion, palabra)
             )
-        else:
-            self.conn.execute(
-                """
-                    INSERT INTO palabras_clave_de_sesion (id_sesion, id_tema, palabra_clave)
-                    VALUES(? , ? , ?)
-                """,
-                (id_sesion,id_tema,palabra)
-            )
-    self.conn.commit()
+            existente = cursor.fetchone()
+            
+            if existente:
+                self.conn.execute(
+                    """
+                        UPDATE palabras_clave_de_sesion
+                        SET frecuencia = frecuencia +1 
+                        WHERE id_palabra_clave = ?
+                    """,
+                    (existente["id_palabra_clave"],)
+                )
+            else:
+                self.conn.execute(
+                    """
+                        INSERT INTO palabras_clave_de_sesion (id_sesion, id_tema, palabra_clave)
+                        VALUES(? , ? , ?)
+                    """,
+                    (id_sesion,id_tema,palabra)
+                )
             

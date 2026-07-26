@@ -5,6 +5,10 @@ from database.db_connection import conectar, cerrar_conexion
 logger = log.getLogger(__name__)
 
 
+class ErrorSeed(RuntimeError):
+    """La carga de datos iniciales no se pudo completar."""
+
+
 # -----DATOS INICIALES --------
 # (keyword, command_type, target_windows, target_linux)
 
@@ -39,12 +43,15 @@ TRIGGERS_MODOS = [
 def seed_mapaComandos(conn : sqlite3.Connection) -> None:
     """
         Insera los comandos del PC en la tabla 'command_mappings'.
+        'ON CONFLICT DO NOTHING' solo ignora la palabra clave repetida:
+        cualquier otro error (columna inexistente, NOT NULL) si se propaga.
     """
     conn.executemany(
         
     """
-        INSERT OR IGNORE INTO mapa_comandos (palabra_clave , tipo_comando, target_windows, target_linux)
+        INSERT INTO mapa_comandos (palabra_clave , tipo_comando, target_windows, target_linux)
         VALUES (? , ? , ? , ?)
+        ON CONFLICT (palabra_clave) DO NOTHING
     """,
     COMANDOS_MAPA
     )
@@ -54,39 +61,46 @@ def seed_mapaComandos(conn : sqlite3.Connection) -> None:
 def seed_triggerModos(conn : sqlite3.Connection) -> None:
     """
         Insera los comandos del PC en la tabla 'mode_triggers'.
+        Igual que arriba: solo se ignora el conflicto de palabra clave.
     """
     conn.executemany(
         
     """
-        INSERT OR IGNORE INTO triggers_de_modo (palabra_clave , modo_objetivo, peso)
+        INSERT INTO triggers_de_modo (palabra_clave , modo_objetivo, peso)
         VALUES (? , ? , ?)
+        ON CONFLICT (palabra_clave) DO NOTHING
     """,
     TRIGGERS_MODOS
     )
     logger.info(f"{len(TRIGGERS_MODOS)} comandos procesados")
     
 def ejecutar_seeds()-> None: 
-    conn = None
+    """
+    Carga los datos iniciales de forma atomica.
+
+    Si algo falla se descarta todo (rollback) y se lanza ErrorSeed: quien
+    llama no puede arrancar creyendo que la BD quedo poblada.
+    """
+    conn = conectar()
     try:
-        conn = conectar()
-        seed_mapaComandos(conn)
-        seed_triggerModos(conn)
-        
-        conn.commit()
-        #confirma las operaciones en la BD
-        print("Seed completada correctamente :D")
+        with conn:
+            #'with conn' hace commit al final y rollback si se lanza una excepcion
+            seed_mapaComandos(conn)
+            seed_triggerModos(conn)
     except sqlite3.Error as e:
-        print(f"Error en seed: {e}")
-        logger.error(f"Error Ejecutando seed: {e}")
-        if conn:
-            conn.rollback()
+        logger.exception("Error ejecutando seed")
+        raise ErrorSeed(f"La carga de datos iniciales fallo: {e}") from e
     finally:
         #finally siempre se ejecuta, haya error o no, por eso garantizo el cierre de conexion con la bd aun tieniendo fallos
-        if conn:
-            cerrar_conexion(conn)
+        cerrar_conexion(conn)
+    logger.info("Seed completada correctamente")
             
 if __name__ == "__main__":
     #esta condicion solo se cumple cuando se corre este archivo directamente, es decir (python database/seed.py)
     #es falso siempre que se importe seed.py en otro lado, por lo que no se ejecutará ejecutar_seeds()
     log.basicConfig(level=log.INFO)
-    ejecutar_seeds()
+    try:
+        ejecutar_seeds()
+    except ErrorSeed as e:
+        #salida distinta de 0 para que un script o CI detecte el fallo
+        raise SystemExit(str(e)) from e
