@@ -1,6 +1,7 @@
 import sqlite3
 import logging as log
 from database.db_connection import conectar, cerrar_conexion
+from database.db_helpers import escribir_muchos
 
 logger = log.getLogger(__name__)
 
@@ -36,34 +37,42 @@ TRIGGERS_MODOS = [
     ("hablemos de",     "conversacion", 0.6),    
 ]
 
+def _sembrar(conn: sqlite3.Connection, sql: str, filas: list, etiqueta: str) -> None:
+    """
+        Inserta las filas iniciales de una tabla ignorando las que ya existen.
+    """
+    procesadas = escribir_muchos(conn, sql, filas)
+    logger.info(f"{procesadas} {etiqueta} procesados")
+
+
 def seed_mapaComandos(conn : sqlite3.Connection) -> None:
     """
-        Insera los comandos del PC en la tabla 'command_mappings'.
+        Insera los comandos del PC en la tabla 'mapa_comandos'.
     """
-    conn.executemany(
-        
-    """
-        INSERT OR IGNORE INTO mapa_comandos (palabra_clave , tipo_comando, target_windows, target_linux)
-        VALUES (? , ? , ? , ?)
-    """,
-    COMANDOS_MAPA
+    _sembrar(
+        conn,
+        """
+            INSERT OR IGNORE INTO mapa_comandos (palabra_clave , tipo_comando, target_windows, target_linux)
+            VALUES (? , ? , ? , ?)
+        """,
+        COMANDOS_MAPA,
+        "comandos"
     )
-    logger.info(f"{len(COMANDOS_MAPA)} comandos procesados")
-    
-    
+
+
 def seed_triggerModos(conn : sqlite3.Connection) -> None:
     """
-        Insera los comandos del PC en la tabla 'mode_triggers'.
+        Insera los gatillos de modo en la tabla 'triggers_de_modo'.
     """
-    conn.executemany(
-        
-    """
-        INSERT OR IGNORE INTO triggers_de_modo (palabra_clave , modo_objetivo, peso)
-        VALUES (? , ? , ?)
-    """,
-    TRIGGERS_MODOS
+    _sembrar(
+        conn,
+        """
+            INSERT OR IGNORE INTO triggers_de_modo (palabra_clave , modo_objetivo, peso)
+            VALUES (? , ? , ?)
+        """,
+        TRIGGERS_MODOS,
+        "triggers"
     )
-    logger.info(f"{len(TRIGGERS_MODOS)} comandos procesados")
     
 def ejecutar_seeds()-> None: 
     conn = None
