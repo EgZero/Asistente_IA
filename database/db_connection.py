@@ -29,7 +29,7 @@ def conectar() -> sqlite3.Connection:
     conexion.row_factory = sqlite3.Row
     
     #Activar claves foraneas (necesario en SQLite3)
-    conexion.execute("PRAGMA foreing_keys = ON")
+    conexion.execute("PRAGMA foreign_keys = ON")
     if primera_ejecucion:
         _aplicar_esquema(conexion)
         logger.info(f"Base de datos creada en: {DB_PATH}")
