@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS sesiones (
 CREATE TABLE IF NOT EXISTS mensajes (
     id_mensaje         INTEGER PRIMARY KEY AUTOINCREMENT,
     id_sesion INTEGER NOT NULL REFERENCES sesiones(id_sesion),
-    rol       TEXT NOT NULL,
+    rol       TEXT NOT NULL CHECK (rol IN ('user', 'assistant')),
     contenido    TEXT NOT NULL,
     creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
